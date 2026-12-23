@@ -24,3 +24,6 @@
     echo "Instalaci tohoto WordPressu otevře jen vlastník webu odkazem z Grove Cloudu.\n";
     exit;
 })();
+
+// Štít proti útokům na díry v pluginech.
+require __DIR__ . '/grove-stit.php';

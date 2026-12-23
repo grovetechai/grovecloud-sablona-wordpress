@@ -6,7 +6,7 @@
 FROM wordpress:php8.4-apache
 
 COPY grove-php.ini /usr/local/etc/php/conf.d/zz-grove.ini
-COPY grove-guard.php /usr/local/lib/grove/grove-guard.php
+COPY grove-guard.php grove-stit.php grove-stit-pravidla.php /usr/local/lib/grove/
 COPY grove-mu.php /usr/src/grove/grove-mu.php
 COPY grove-entrypoint.sh /usr/local/bin/grove-entrypoint.sh
 
@@ -25,6 +25,13 @@ RUN set -eux; \
     echo '</FilesMatch>'; \
     echo '</IfModule>'; } > /etc/apache2/conf-available/grove-cache.conf; \
   a2enconf grove-cache >/dev/null; \
+  { echo '<Directory /var/www/html/wp-content/uploads>'; \
+    echo 'php_admin_flag engine off'; \
+    echo '<FilesMatch "(?i)\.(php[0-9]?|phtml|phar)$">'; \
+    echo 'Require all denied'; \
+    echo '</FilesMatch>'; \
+    echo '</Directory>'; } > /etc/apache2/conf-available/grove-uploads.conf; \
+  a2enconf grove-uploads >/dev/null; \
   echo 'ServerName localhost' > /etc/apache2/conf-available/grove-servername.conf; \
   a2enconf grove-servername >/dev/null; \
   sed -ri 's/^Listen 80$/Listen ${PORT}/' /etc/apache2/ports.conf; \
