@@ -6,7 +6,7 @@
 FROM wordpress:php8.4-apache
 
 COPY grove-php.ini /usr/local/etc/php/conf.d/zz-grove.ini
-COPY grove-guard.php grove-stit.php grove-stit-pravidla.php /usr/local/lib/grove/
+COPY grove-guard.php grove-stit.php grove-stit-pravidla.php grove-prenos.php grove-prenos-zdroj.php /usr/local/lib/grove/
 COPY grove-mu.php /usr/src/grove/grove-mu.php
 COPY grove-entrypoint.sh /usr/local/bin/grove-entrypoint.sh
 

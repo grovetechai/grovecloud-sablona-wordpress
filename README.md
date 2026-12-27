@@ -17,6 +17,12 @@ Spravovaný WordPress: PHP 8.4, databáze MariaDB a bezpečnostní opravy řeš�
 - **Díry v pluginech:** každou hodinu porovnáme pluginy a šablony s databází známých děr. Když díru najdeme, web si hned stáhne aktualizace. Pokud nepomůžou, napíšeme ti.
 - **E-maily:** obnova hesla a zprávy z formulářů chodí rovnou, bez pluginu. Odesílatel je adresa Vibe Checku se jménem tvého webu, odpověď přijde tobě.
 
+## Přenos stávajícího webu
+
+V administraci otevři **Nástroje → Přenést web**, stáhni plugin, nahraj ho na starý web a vlož sem kód, který vydá. Přenesou se soubory, databáze i účty, starý web běží dál. Stav před přenosem jde 14 dní vrátit. Na stejné stránce web přepneš na vlastní doménu.
+
+Nepřenášíme multisite, soubory mimo `wp-content` a vlastní pravidla v `.htaccess`.
+
 ## Vlastní SMTP
 
 Do proměnných appky dej `SMTP_HOST`, `SMTP_PORT` (587 nebo 465), `SMTP_USER`, `SMTP_PASS` a `SMTP_FROM` a nasaď. Když máš SMTP plugin, necháme odesílání na něm.

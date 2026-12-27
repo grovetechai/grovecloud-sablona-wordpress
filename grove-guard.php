@@ -25,5 +25,6 @@
     exit;
 })();
 
-// Štít proti útokům na díry v pluginech.
+// Štít proti útokům na díry v pluginech. V Cloudu bez nastavení blokuje.
 require __DIR__ . '/grove-stit.php';
+grove_stit_spust(array('profil' => 'wordpress', 'vychozi' => 'block'));

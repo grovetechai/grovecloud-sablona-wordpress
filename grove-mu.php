@@ -170,31 +170,14 @@ if (!function_exists('grove_stit_soubor') && is_file('/usr/local/lib/grove/grove
 // Štít (grove-stit.php) našel něco podezřelého od někoho, kdo se tváří jako
 // přihlášený. Teď už jde přihlášení ověřit: kdo smí psát příspěvky, smí vkládat
 // i kód. Všichni ostatní skončí stejně jako nepřihlášení.
-add_action('plugins_loaded', function () {
-    if (empty($GLOBALS['grove_stit_ceka'])) {
-        return;
-    }
-    $id = (int) wp_validate_auth_cookie('', 'logged_in');
-    if (!$id && !empty($_SERVER['PHP_AUTH_USER']) && isset($_SERVER['PHP_AUTH_PW'])) {
-        add_filter('application_password_is_api_request', '__return_true');
-        $u = wp_authenticate_application_password(null, (string) $_SERVER['PHP_AUTH_USER'], (string) $_SERVER['PHP_AUTH_PW']);
-        remove_filter('application_password_is_api_request', '__return_true');
-        $id = $u instanceof WP_User ? $u->ID : 0;
-    }
-    // Sklad nebo účetnictví nahrává produkty s HTML klíčem WooCommerce, ne heslem aplikace.
-    if (!$id && function_exists('wc_api_hash')) {
-        global $wpdb;
-        $ck = isset($_SERVER['PHP_AUTH_USER']) ? $_SERVER['PHP_AUTH_USER'] : (isset($_GET['consumer_key']) ? $_GET['consumer_key'] : '');
-        $cs = isset($_SERVER['PHP_AUTH_PW']) ? $_SERVER['PHP_AUTH_PW'] : (isset($_GET['consumer_secret']) ? $_GET['consumer_secret'] : '');
-        if (is_string($ck) && is_string($cs) && $ck !== '' && $cs !== '') {
-            $k = $wpdb->get_row($wpdb->prepare("SELECT user_id, consumer_secret FROM {$wpdb->prefix}woocommerce_api_keys WHERE consumer_key = %s AND permissions IN ('write', 'read_write')", wc_api_hash(sanitize_text_field($ck))));
-            $id = $k && hash_equals((string) $k->consumer_secret, sanitize_text_field($cs)) ? (int) $k->user_id : 0;
-        }
-    }
-    if (!$id || !user_can($id, 'edit_posts')) {
-        grove_stit_rozhodni($GLOBALS['grove_stit_ceka']);
-    }
-}, PHP_INT_MIN);
+if (function_exists('grove_stit_over')) {
+    add_action('plugins_loaded', 'grove_stit_over', PHP_INT_MIN);
+}
+
+// Přenos stávajícího webu a změna adresy (Nástroje → Přenést web).
+if (!wp_installing() && is_file('/usr/local/lib/grove/grove-prenos.php')) {
+    require_once '/usr/local/lib/grove/grove-prenos.php';
+}
 
 // ── Spojení s Grove Cloudem (e-maily, hlášení stavu) ─────────────────────
 $grove_api = function ($cesta, array $data, $timeout) {
@@ -317,40 +300,43 @@ add_filter('pre_wp_mail', function ($hotovo, $a) use ($grove_api, $grove_posta) 
 }, 100, 2);
 
 // Zastavené útoky do přehledu Defenderu. Web to nezdržuje, běží z wp-cronu.
-$grove_utoky = function () {
-    if (!function_exists('grove_stit_soubor')) {
+// S $tep se ozve i bez útoku, ať přehled ví, že štít běží.
+$grove_utoky = function ($tep = false) {
+    if (!function_exists('grove_stit_vyber')) {
         return;
     }
-    $kam = grove_stit_soubor();
-    $mezi = $kam . '.' . getmypid();
-    if (!@rename($kam, $mezi)) {
-        return;
+    $d = grove_stit_vyber();
+    if ($d) {
+        $p = (array) get_option('grove_stit_pocty', array());
+        foreach (array('stop', 'videno') as $k) {
+            $p[$k] = (isset($p[$k]) ? (int) $p[$k] : 0) + (int) $d[$k];
+        }
+        update_option('grove_stit_pocty', $p, false);
     }
-    $d = json_decode((string) file_get_contents($mezi), true);
-    @unlink($mezi);
-    if (!is_array($d)) {
-        return;
-    }
-    $p = (array) get_option('grove_stit_pocty', array());
-    foreach (array('stop', 'videno') as $k) {
-        $p[$k] = (isset($p[$k]) ? (int) $p[$k] : 0) + (int) $d[$k];
-    }
-    update_option('grove_stit_pocty', $p, false);
+    $udalosti = $d ? $d['udalosti'] : array();
     $server = explode('|', (string) getenv('GROVE_WP_PRIPOJENI'));
-    if ($d['udalosti'] && count($server) === 3 && getenv('GROVETECH_DEFENDER_KEY')) {
-        wp_remote_post($server[0] . '/api/defender/ingest', array(
-            'timeout' => 15,
-            'headers' => array('Content-Type' => 'application/json', 'Authorization' => 'Bearer ' . getenv('GROVETECH_DEFENDER_KEY')),
-            'body' => (string) json_encode(array('hostname' => (string) wp_parse_url(home_url(), PHP_URL_HOST), 'requests' => 0, 'events' => $d['udalosti'])),
-        ));
+    if ((!$udalosti && ($tep !== true || grove_stit_rezim() === 'off')) || count($server) !== 3 || !getenv('GROVETECH_DEFENDER_KEY')) {
+        return;
+    }
+    $r = wp_remote_post($server[0] . '/api/defender/ingest', array(
+        'timeout' => 15,
+        'headers' => array('Content-Type' => 'application/json', 'Authorization' => 'Bearer ' . getenv('GROVETECH_DEFENDER_KEY'), 'X-Defender-Version' => GROVE_STIT_VERZE),
+        'body' => (string) json_encode(array('hostname' => (string) wp_parse_url(home_url(), PHP_URL_HOST), 'version' => GROVE_STIT_VERZE, 'requests' => 0, 'events' => $udalosti)),
+    ));
+    // Server se restartuje nebo je nedostupný: zásahy počkají na příští pokus (počty už započítané jsou).
+    // Po vypršení času ne, mohl je uložit a v přehledu by byly dvakrát.
+    if ($udalosti && (is_wp_error($r) ? !preg_match('/timed out|timeout/i', $r->get_error_message()) : in_array((int) wp_remote_retrieve_response_code($r), array(502, 503), true))) {
+        grove_stit_pridej($udalosti, 0, 0);
     }
 };
-add_action('grove_utoky', $grove_utoky);
+add_action('grove_utoky', function () use ($grove_utoky) {
+    $grove_utoky();
+});
 
 // Hodinové hlášení: jaké pluginy a šablony tu běží, ať je Grove Cloud porovná
 // s databází známých děr. Najde-li díru, web si hned stáhne aktualizace.
 add_action('grove_stav', function () use ($grove_api, $grove_posta, $grove_utoky) {
-    $grove_utoky();
+    $grove_utoky(true);
     require_once ABSPATH . 'wp-admin/includes/plugin.php';
     $aktivni = (array) get_option('active_plugins', array());
     $kusy = array();
@@ -385,7 +371,7 @@ add_action('init', function () {
     if (!wp_next_scheduled('grove_stav')) {
         wp_schedule_event(time() + 60, 'hourly', 'grove_stav');
     }
-    if (function_exists('grove_stit_soubor') && is_file(grove_stit_soubor()) && !wp_next_scheduled('grove_utoky')) {
+    if (function_exists('grove_stit_soubor') && is_file(grove_stit_soubor()) && filesize(grove_stit_soubor()) && !wp_next_scheduled('grove_utoky')) {
         wp_schedule_single_event(time() + 30, 'grove_utoky');
     }
 }, 20);
