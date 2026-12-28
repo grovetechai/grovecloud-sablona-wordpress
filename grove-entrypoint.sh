@@ -42,4 +42,15 @@ if [ -d /var/www/html/wp-content ]; then
   cp -f /usr/src/grove/grove-mu.php /var/www/html/wp-content/mu-plugins/grove-cloud.php 2>/dev/null || true
 fi
 
+# Kolik požadavků PHP zpracuje naráz. Výchozích 150 procesů Apache se do paměti
+# webu nevejde: nápor (sken, roboti) web s WooCommerce zahltil a už se
+# nevzpamatoval (28. 12. 2026). Další požadavky počkají ve frontě.
+pamet=$(cat /sys/fs/cgroup/memory.max 2>/dev/null || cat /sys/fs/cgroup/memory/memory.limit_in_bytes 2>/dev/null || echo max)
+if [[ "$pamet" =~ ^[0-9]{1,12}$ ]]; then
+  n=$(( (pamet / 1048576 - 100) / 50 ))
+  [ "$n" -lt 4 ] && n=4
+  [ "$n" -gt 60 ] && n=60
+  export GROVE_PROCESU="$n"
+fi
+
 exec docker-entrypoint.sh "$@"

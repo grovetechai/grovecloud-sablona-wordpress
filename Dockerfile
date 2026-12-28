@@ -36,9 +36,14 @@ RUN set -eux; \
   a2enconf grove-servername >/dev/null; \
   sed -ri 's/^Listen 80$/Listen ${PORT}/' /etc/apache2/ports.conf; \
   sed -ri 's/<VirtualHost \*:80>/<VirtualHost *:${PORT}>/' /etc/apache2/sites-available/000-default.conf; \
+  { echo 'StartServers 2'; echo 'MinSpareServers 2'; echo 'MaxSpareServers 4'; echo 'MaxConnectionsPerChild 500'; \
+    echo 'ServerLimit ${GROVE_PROCESU}'; echo 'MaxRequestWorkers ${GROVE_PROCESU}'; \
+    echo 'KeepAlive Off'; } > /etc/apache2/conf-available/grove-procesy.conf; \
+  a2enconf grove-procesy >/dev/null; \
   chown -R www-data:www-data /var/run/apache2 /var/lock/apache2 /var/www/html
 
-ENV PORT=8080
+# Kolik požadavků PHP naráz (přepíše grove-entrypoint.sh podle paměti kontejneru).
+ENV PORT=8080 GROVE_PROCESU=8
 USER www-data
 EXPOSE 8080
 ENTRYPOINT ["grove-entrypoint.sh"]
