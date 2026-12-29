@@ -82,6 +82,10 @@ add_filter('wp_sitemaps_add_provider', function ($provider, $nazev) {
 add_filter('rest_endpoints', function ($e) {
     if (!is_user_logged_in()) {
         unset($e['/wp/v2/users'], $e['/wp/v2/users/(?P<id>[\d]+)']);
+        // Dávkové volání potřebuje jen editor v administraci. Bez přihlášení
+        // přes něj vedl útok wp2shell (CVE-2026-63030) a náš sken na něj
+        // upozorňuje, protože verzi WordPressu skrýváme.
+        unset($e['/batch/v1']);
     }
     return $e;
 });
